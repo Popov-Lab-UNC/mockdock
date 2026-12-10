@@ -1,0 +1,10 @@
+smiles,qed,sa,is_novel,has_fragment,passes_medchem
+C[C@H](c1nc(-c2cc(Cl)cc(Cl)c2)no1)[C@H](N)C(=O)N1CCCC1,0.8952488522531111,3.1799954138544404,true,true,true
+C[C@H](c1nc(-c2ccccc2)no1)[C@H](N)C(=O)N1CCCC1,0.9300915011671962,2.910794545040355,true,true,true
+C[C@H](c1n[nH]c(-c2ccc(Cl)cc2Cl)n1)[C@H](N)C(=O)N1CCCC1,0.8687822634586979,3.3486353679302168,true,true,true
+C[C@H](c1nc(-c2ccc(F)cc2F)no1)[C@H](N)C(=O)N1CCCC1,0.9236735060890241,3.141387377115061,true,true,true
+C[C@H](c1nc(-c2ccccc2C(F)(F)F)no1)[C@H](N)C(=O)N1CCCC1,0.8969664317311735,3.1942627652293467,true,true,true
+C[C@H](c1nc(-c2ccccc2F)no1)[C@H](N)C(=O)N1CCCC1,0.93075080128803,3.0483687292128927,true,true,true
+C[C@H](c1nc(-c2cccc(C(F)(F)F)c2)no1)[C@H](N)C(=O)N1CCCC1,0.8969664317311735,3.1370262267678086,true,true,true
+C[C@H](c1nc(-c2ccccc2OC(F)(F)F)no1)[C@H](N)C(=O)N1CCCC1,0.8518112409109088,3.2366723145267846,true,true,true
+C[C@H](c1nc(-c2ccc(Cl)cc2)no1)[C@H](N)C(=O)N1CCCC1,0.9277723918179611,2.9725471907513548,true,true,true

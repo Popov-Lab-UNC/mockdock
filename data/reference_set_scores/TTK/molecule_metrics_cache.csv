@@ -1,0 +1,8 @@
+smiles,qed,sa,is_novel,has_fragment,passes_medchem
+CC(C)CNc1nccn2c(-c3ccc(C(=O)NC(C)C)cc3)cnc12,0.7116759821569519,2.364566475765031,true,true,true
+CC(C)CNc1nccn2c(-c3ccc(C(=O)NC4CCC4)cc3)cnc12,0.6996768778789592,2.3758524353644965,true,true,true
+CC(C)CNc1nccn2c(-c3ccc(C(N)=O)cc3)cnc12,0.7582344669314164,2.3597253351040113,true,true,true
+O=C(NC1CC1)c1ccc(-c2cnc3c(NCc4cccs4)nccn23)cc1,0.5235714989175574,2.4149431919422124,true,true,true
+O=C(NC1CC1)c1ccc(-c2cnc3c(NCc4ccccc4)nccn23)cc1,0.5297128625916577,2.2135087224262033,true,true,true
+CC(C)Nc1nccn2c(-c3ccc(C(=O)NC4CC4)cc3)cnc12,0.7514286827018282,2.351730326100803,true,true,true
+CCCNc1nccn2c(-c3ccc(C(=O)NC4CC4)cc3)cnc12,0.7259649310328286,2.2932877746381823,true,true,true
