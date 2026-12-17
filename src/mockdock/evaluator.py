@@ -3,6 +3,7 @@
 MDEvaluator — post-hoc metric computation for mockdock benchmark runs.
 
 Supports all three metric families from the MOCKDOCK paper:
+
 1. Sampling metrics (Validity, Uniqueness, Fragment-adherence, Novelty, EYR, MedChem Pass Rate, Diversity)
 2. Optimization metrics (Avg Top-1/10/100 capped & uncapped, AUC Top-10/100, Valid Pose Rate)
 3. Chemical quality metrics (QED, SA, MW, cLogP, optional MolSkill/STOPLIGHT/AiZynthFinder)
