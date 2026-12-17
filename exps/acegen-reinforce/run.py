@@ -168,6 +168,7 @@ def run_benchmark(
     n_warmup: int,
     clip_reward_upper_bound: bool,
     run_parent: pathlib.Path,
+    require_pose_rmsd: bool | None = None,
 ):
     log.info("=" * 60)
     log.info(" Benchmark : %s", benchmark)
@@ -186,6 +187,7 @@ def run_benchmark(
         budget=budget,
         run_dir=benchmark_run_dir,
         clip_reward_upper_bound=clip_reward_upper_bound,
+        require_pose_rmsd=require_pose_rmsd,
     )
     log.info("Run directory: %s", oracle.run_dir)
 
@@ -302,8 +304,13 @@ def run_benchmark(
     show_default=True,
     help="Cap reward_score at 1.0 (minimum 0.0 is always enforced).",
 )
+@click.option(
+    "--require-pose-rmsd/--no-require-pose-rmsd",
+    default=None,
+    help="Gate rewards by fragment pose RMSD (defaults to benchmark config if not set).",
+)
 def main(
-    benchmarks, budget, seed, out, acegen_root, n_warmup, run_dir, clip_reward_upper_bound
+    benchmarks, budget, seed, out, acegen_root, n_warmup, run_dir, clip_reward_upper_bound, require_pose_rmsd
 ):
     """Run AceGen-REINFORCE against mockdock benchmarks."""
     import datetime
@@ -342,6 +349,7 @@ def main(
             n_warmup=n_warmup,
             clip_reward_upper_bound=clip_reward_upper_bound,
             run_parent=run_parent,
+            require_pose_rmsd=require_pose_rmsd,
         )
 
     log.info("All benchmarks complete.")

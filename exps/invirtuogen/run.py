@@ -142,6 +142,7 @@ def run_benchmark(
     clip_reward_upper_bound: bool,
     run_parent: pathlib.Path,
     n_warmup: int = 25,
+    require_pose_rmsd: bool | None = None,
 ):
     log.info("=" * 60)
     log.info(" Benchmark : %s", benchmark)
@@ -161,6 +162,7 @@ def run_benchmark(
         budget=budget,
         run_dir=benchmark_run_dir,
         clip_reward_upper_bound=clip_reward_upper_bound,
+        require_pose_rmsd=require_pose_rmsd,
     )
     log.info("Run directory: %s", oracle.run_dir)
 
@@ -323,6 +325,11 @@ def torch_cuda_is_available_host() -> bool:
     show_default=True,
     help="Number of initial compounds to use as warmup.",
 )
+@click.option(
+    "--require-pose-rmsd/--no-require-pose-rmsd",
+    default=None,
+    help="Gate rewards by fragment pose RMSD (defaults to benchmark config if not set).",
+)
 def main(
     benchmarks,
     budget,
@@ -335,6 +342,7 @@ def main(
     run_dir,
     clip_reward_upper_bound,
     n_warmup,
+    require_pose_rmsd,
 ):
     benchmarks = list(benchmarks) if benchmarks else BENCHMARKS
     outputs_root = pathlib.Path(out) if out else SCRIPT_DIR / "outputs"
@@ -360,6 +368,7 @@ def main(
             clip_reward_upper_bound=clip_reward_upper_bound,
             run_parent=run_parent,
             n_warmup=n_warmup,
+            require_pose_rmsd=require_pose_rmsd,
         )
 
     log.info("All benchmarks complete.")

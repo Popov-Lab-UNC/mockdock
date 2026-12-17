@@ -94,6 +94,7 @@ class MDEvaluator:
         run_dir: str | Path,
         *,
         budget: int | None = None,
+        model: str | None = None,
         scratch_dir: Path | str | None = None,
         max_tanimoto_samples: int = 1000,
         seed: int = 42,
@@ -122,7 +123,7 @@ class MDEvaluator:
         if not self.benchmark_name:
             raise ValueError(f"Invalid status.json in '{target_path}': missing 'benchmark' field.")
 
-        self._model: str | None = self._status.get("model")
+        self._model: str | None = model if model is not None else self._status.get("model")
         self.budget_total: int | None = self._status.get("budget_total")
 
         if budget is not None:

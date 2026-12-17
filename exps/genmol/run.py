@@ -106,6 +106,7 @@ def run_benchmark(
     container_image: str,
     genmol_dir: str,
     workdir: str,
+    require_pose_rmsd: bool | None = None,
 ):
     log.info("=" * 60)
     log.info(" Benchmark : %s", benchmark)
@@ -126,6 +127,7 @@ def run_benchmark(
         budget=budget,
         run_dir=benchmark_run_dir,
         clip_reward_upper_bound=clip_reward_upper_bound,
+        require_pose_rmsd=require_pose_rmsd,
     )
     log.info("Run directory: %s", oracle.run_dir)
 
@@ -304,6 +306,11 @@ def run_benchmark(
     show_default=True,
 )
 @click.option(
+    "--require-pose-rmsd/--no-require-pose-rmsd",
+    default=None,
+    help="Gate rewards by fragment pose RMSD (defaults to benchmark config if not set).",
+)
+@click.option(
     "--container-image",
     default="/hickory/users/s/h/shuhang/utils/genmol/genmol.sif",
     help="Path to the Apptainer SIF image for GenMol generation.",
@@ -327,6 +334,7 @@ def main(
     batch_size,
     run_dir,
     clip_reward_upper_bound,
+    require_pose_rmsd,
     container_image,
     genmol_dir,
     workdir,
@@ -357,6 +365,7 @@ def main(
             container_image=container_image,
             genmol_dir=genmol_dir,
             workdir=workdir,
+            require_pose_rmsd=require_pose_rmsd,
         )
 
     log.info("All benchmarks complete.")

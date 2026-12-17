@@ -114,7 +114,7 @@ def process_single(args_tuple):
         else:
             target_dir = csv_path.parent
             if (target_dir / "status.json").exists():
-                evaluator = MDEvaluator(target_dir, scratch_dir=scratch_dir)
+                evaluator = MDEvaluator(target_dir, scratch_dir=scratch_dir, model=model)
             else:
                 evaluator = MDEvaluator.from_csv(
                     csv_path, benchmark=target, scratch_dir=scratch_dir, model=model
@@ -136,6 +136,8 @@ def process_single(args_tuple):
         for k, v in metrics.items():
             if k != "descriptions" and not isinstance(v, dict):
                 row[k] = v
+        # Ensure model is always the canonical mapped model name
+        row["model"] = mapped_model
         row.update(runtime_metrics)
         return row
     except Exception as e:
@@ -342,6 +344,7 @@ def _plot_metric_panels(
     for idx in range(n_panels, len(axes_flat)):
         axes_flat[idx].axis("off")
 
+    rect_top = 1.0
     handles, labels = axes_flat[0].get_legend_handles_labels()
     if handles:
         if nrows == 1:
@@ -667,7 +670,7 @@ def plot_figure_3_quality(
         try:
             target_dir = csv_path.parent
             if (target_dir / "status.json").exists():
-                evaluator = MDEvaluator(target_dir)
+                evaluator = MDEvaluator(target_dir, model=model)
             else:
                 evaluator = MDEvaluator.from_csv(csv_path, benchmark=target, model=model)
 
