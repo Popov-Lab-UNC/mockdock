@@ -22,7 +22,7 @@ and GAE advantage estimation.  Experience replay is **disabled** in this folder
 ## Setup
 
 ```bash
-pip install -e /work/users/s/h/shuhang/acegen-open
+pip install -e /path/to/acegen-open
 pip install promptsmiles
 ```
 

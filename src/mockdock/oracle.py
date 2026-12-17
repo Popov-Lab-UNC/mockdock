@@ -120,7 +120,14 @@ class MDOracle:
         # ── Directory layout (all private) ────────────────────────────
         # scratch_dir: persistent CACHE for pre-built receptor grids.
         # run_dir: all per-run outputs (poses, CSVs, YAML, metrics, SDF).
-        _scratch = Path(scratch_dir).resolve() if scratch_dir else Path.home() / ".mockdock"
+        _default_cache = os.environ.get("MOCKDOCK_CACHE_DIR")
+        _scratch = (
+            Path(scratch_dir).resolve()
+            if scratch_dir
+            else Path(_default_cache).resolve()
+            if _default_cache
+            else Path.home() / ".mockdock"
+        )
         _pkg = Path(__file__).parent
         self._pkg_grids_dir = _pkg / "grids"
         self._grids_base_dir = _scratch / "grids"

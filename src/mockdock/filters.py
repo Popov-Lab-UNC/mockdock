@@ -79,5 +79,18 @@ class MDFilters:
         }
 
     def passes(self, mol: Chem.Mol) -> bool:
-        """Convenience method returning True if all filters pass."""
-        return self.evaluate(mol)["pass"]
+        """Fast short-circuiting check returning True if all physchem and alert filters pass."""
+        if mol is None:
+            return False
+        mw = Descriptors.MolWt(mol)
+        if not (100 <= mw <= 700):
+            return False
+        logp = Descriptors.MolLogP(mol)
+        if not (-3 <= logp <= 6.5):
+            return False
+        if Descriptors.NumRotatableBonds(mol) > 10:
+            return False
+        for rule_mol, _, _ in self._catalog:
+            if mol.HasSubstructMatch(rule_mol):
+                return False
+        return True

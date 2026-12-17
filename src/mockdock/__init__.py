@@ -1,11 +1,20 @@
 from .analysis import DockingAnalyzer
 from .data import fetch_chembl_data
 from .docking import AutoDockGPUOracle, DockingOracle
-from .evaluator import MDEvaluator
+from .evaluator import EvaluationReport, MDEvaluator
 from .filters import MDFilters
 from .ligand_prep import LigandPreparer
 from .loader import BenchmarkLoader
+from .metrics import QUALITY_METRIC_SPECS, compute_distribution_comparison
 from .oracle import MDOracle
+from .scorers import (
+    AiZynthFinderScorer,
+    CallableQualityScorer,
+    MolSkillScorer,
+    QualityScorer,
+    RDKitQualityScorer,
+    StoplightScorer,
+)
 from .utils import (
     assign_bond_orders_from_template,
     check_2d_match,
@@ -42,10 +51,19 @@ __all__ = [
     "assign_bond_orders_from_template",
     "MDOracle",
     "MDEvaluator",
+    "EvaluationReport",
     "BenchmarkLoader",
     "detect_gpus",
     "resolve_backend",
     "standardize_smiles",
     "check_2d_match",
     "MDFilters",
+    "QualityScorer",
+    "CallableQualityScorer",
+    "RDKitQualityScorer",
+    "MolSkillScorer",
+    "StoplightScorer",
+    "AiZynthFinderScorer",
+    "QUALITY_METRIC_SPECS",
+    "compute_distribution_comparison",
 ]

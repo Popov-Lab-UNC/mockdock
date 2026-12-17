@@ -20,7 +20,7 @@ climbing in chemical space.  Prioritised experience replay is enabled.
 ## Setup
 
 ```bash
-pip install -e /work/users/s/h/shuhang/acegen-open
+pip install -e /path/to/acegen-open
 pip install promptsmiles
 ```
 

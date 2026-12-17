@@ -23,7 +23,7 @@ Experience replay (prioritised) is enabled by default.
 
 ```bash
 # Install acegen (editable) and mockdock into your environment:
-pip install -e /work/users/s/h/shuhang/acegen-open
+pip install -e /path/to/acegen-open
 pip install promptsmiles
 
 # mockdock should already be installed in py312 conda env + acegen venv

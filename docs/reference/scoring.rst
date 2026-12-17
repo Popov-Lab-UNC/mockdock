@@ -83,13 +83,9 @@ For unconstrained exploration or ablation studies, you can relax or disable spec
 
    from mockdock import MDOracle
 
-   oracle = MDOracle("CHK1")
-
-   # Dock all molecules even if they lack the 2D fragment
-   oracle._loader.require_fragment_match = False
-
-   # Accept the best docking energy regardless of pose RMSD
-   oracle._loader.require_pose_rmsd = False
-
-   # Disable reward upper bound clipping
-   oracle.clip_reward_upper_bound = False
+   # Disable pose RMSD gating (ablation study) and upper-bound clipping
+   oracle = MDOracle(
+       "CHK1",
+       require_pose_rmsd=False,
+       clip_reward_upper_bound=False,
+   )

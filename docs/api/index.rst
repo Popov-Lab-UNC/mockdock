@@ -8,6 +8,9 @@ Complete API documentation for **mockdock** modules, classes, and helper functio
 
    oracle
    evaluator
+   metrics
+   scorers
+   cli
    docking
    filters
    loader

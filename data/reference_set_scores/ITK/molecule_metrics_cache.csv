@@ -1,7 +1,0 @@
-smiles,qed,sa,is_novel,has_fragment,passes_medchem
-Cc1cccc(C(=O)Nc2cc(-c3ccncc3)c[nH]c2=O)c1,0.7808279537645787,2.086106905840966,true,true,true
-O=C(Nc1cc(-c2ccncc2)c[nH]c1=O)c1ccccc1,0.7787461509402066,1.9872240783406028,true,true,true
-CCCc1ccc(C(=O)Nc2cc(-c3ccncc3)c[nH]c2=O)cc1,0.7483277497869659,2.1072666207920268,true,true,true
-O=C(Nc1cc(-c2ccncc2)c[nH]c1=O)c1ccc(C2CCCCC2)cc1,0.6937004651986955,2.2356810906288906,true,true,true
-Cc1ccc(C(=O)Nc2cc(-c3ccncc3)c[nH]c2=O)cc1,0.7808279537645787,2.032287325421388,true,true,true
-CCc1ccc(C(=O)Nc2cc(-c3ccncc3)c[nH]c2=O)cc1,0.7748955021157807,2.075723773889683,true,true,true

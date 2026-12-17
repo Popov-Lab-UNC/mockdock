@@ -1,33 +1,25 @@
 Scripts & Automation
 ====================
 
-The ``scripts/`` directory provides end-to-end automation for experiment execution, multi-model analysis, and target calibration.
+For evaluating generative model runs and aggregating replicates, use the built-in ``mockdock`` CLI (``mockdock eval``, ``mockdock score-quality``, ``mockdock aggregate``) or :class:`~mockdock.MDEvaluator`.
 
-Multi-Model Experiment Analysis
--------------------------------
+The ``scripts/`` directory provides standalone pipelines for **creating and calibrating new benchmark targets**:
 
-``scripts/analysis/analyze_experiments.py`` aggregates results across multiple models, benchmarks, and random seeds:
+Dataset Generation Pipeline
+---------------------------
+
+``scripts/dataset/`` mines ChEMBL and PDB for co-crystallized protein-ligand series with direct-binding bioactivity data and computes Maximum Common Substructure (MCS) fragment constraints:
 
 .. code-block:: bash
 
-   python scripts/analysis/analyze_experiments.py \
-     --exps-dir exps/ \
-     --output-dir analysis_results/
-
-Generated outputs:
-
-* ``metrics_summary.csv``: Per-model, per-benchmark detailed evaluation table.
-* ``metrics_summary_macro.csv``: Macro-averaged metrics across all target benchmarks.
-* **Publication Figures**:
-  * **Figure 1**: Generative quality & diversity metrics.
-  * **Figure 2**: Optimization & docking performance (top-10, AUC).
-  * **Figure 3**: Medicinal chemistry & property filters.
-  * **Figure 4**: Cumulative trajectory curves over oracle calls.
+   pip install -e ".[dataset]"
+   export CHEMBL_SQLITE_PATH=/path/to/chembl_36.db
+   bash scripts/dataset/run_dataset_pipeline.sh all
 
 Variance & Baseline Calibration
 -------------------------------
 
-``scripts/variance/run_variance.py`` runs multi-seed docking calibration on ChEMBL compounds to determine target baseline energy bounds and validate scoring reliability:
+``scripts/variance/run_variance.py`` runs multi-seed docking calibration on reference compounds to establish target energy bounds and validate correlation with experimental bioactivity:
 
 .. code-block:: bash
 
@@ -37,14 +29,11 @@ Variance & Baseline Calibration
      --output-dir variance_analysis/CHK1 \
      --n-iters 5
 
-Docking Workflow Runner
------------------------
+Standalone Docking Workflow
+---------------------------
 
-``scripts/docking/run_workflow.py`` executes docking directly for given SMILES files or datasets without launching a full generative training loop:
+``scripts/docking/run_workflow.py`` executes the AutoDock-GPU docking workflow directly on a candidate benchmark config:
 
 .. code-block:: bash
 
-   python scripts/docking/run_workflow.py \
-     --benchmark CHK1 \
-     --smiles-file input_molecules.smi \
-     --output-dir docking_results/
+   python scripts/docking/run_workflow.py --config src/mockdock/configs/CHK1.toml

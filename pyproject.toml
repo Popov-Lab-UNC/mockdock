@@ -5,35 +5,47 @@ description = "mockdock — Fragment-Constrained Generative Model Benchmark"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "chembl_webresource_client",
     "polars",
     "rdkit",
     "meeko",
+    "gemmi",
+    "molscrub>=0.2.2",
+    "numpy",
+    "scipy",
     "matplotlib",
     "seaborn",
-    "scipy",
-    "gemmi>=0.7.4",
-    "molscrub>=0.2.2",
-    "tqdm>=4.67.1",
     "aiohttp>=3.9.0",
-    "asttokens>=3.0.1",
-    "comm>=0.2.3",
-    "pyarrow>=21.0.0",
-    "click>=8.1.8",
+    "chembl_webresource_client",
 ]
+
+[project.scripts]
+mockdock = "mockdock.cli:main"
 
 [project.optional-dependencies]
 # Receptor preparation from raw PDB (only needed if pre-built grids are absent)
 receptor = ["prody>=2.4.1"]
+# Dataset mining & benchmark-creation pipeline dependencies
+dataset = [
+    "tqdm>=4.67.1",
+    "pyyaml>=6.0",
+    "pandas>=2.0",
+]
+# Optional retrosynthetic feasibility scorer (AiZynthFinder v4 ONNX backend; Python <3.13)
+aizynthfinder = [
+    "aizynthfinder>=4.0; python_version < '3.13'",
+]
 # Documentation build dependencies
 docs = [
     "sphinx>=7.0,<9",
     "shibuya>=2024.7.0",
     "myst-parser>=3.0",
 ]
-# All optional dependencies combined
+# All Python 3.11-3.13 compatible optional dependencies combined
 all = [
     "prody>=2.4.1",
+    "tqdm>=4.67.1",
+    "pyyaml>=6.0",
+    "pandas>=2.0",
     "sphinx>=7.0,<9",
     "shibuya>=2024.7.0",
     "myst-parser>=3.0",
@@ -48,7 +60,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-mockdock = ["configs/*.toml", "grids/**/*", "bioactivity_data/*.csv", "data/*.csv"]
+mockdock = ["configs/*.toml", "grids/**/*", "bioactivity_data/*.csv", "data/*.csv", "data/reference_scores/*.csv"]
 
 [tool.ruff]
 line-length = 100
@@ -103,6 +115,7 @@ show_missing = true
 
 [dependency-groups]
 dev = [
+    "click>=8.0",
     "ruff>=0.15.4",
     "ty>=0.0.20",
     "pytest>=8.0.0",

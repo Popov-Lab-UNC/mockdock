@@ -57,55 +57,60 @@ Or using `uv <https://github.com/astral-sh/uv>`_:
 Optional Extras
 ---------------
 
-All Optional Dependencies Combined
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.. list-table::
+   :header-rows: 1
+   :widths: 22 78
 
-To install all optional dependencies and development/docs tools together:
+   * - Extra
+     - Purpose
+   * - ``[aizynthfinder]``
+     - Installs `AiZynthFinder <https://github.com/MolecularAI/aizynthfinder>`_ (v4+ ONNX backend, Python 3.11–3.12) for retrosynthetic feasibility scoring.
+   * - ``[receptor]``
+     - Installs ProDy for preparing new custom benchmark receptors from raw PDB/mmCIF files.
+   * - ``[dataset]``
+     - Installs ``tqdm``, ``pyyaml``, and ``pandas`` for running the ChEMBL/PDB dataset-mining scripts under ``scripts/dataset/``.
+   * - ``[docs]``
+     - Installs Sphinx, Shibuya theme, and MyST parser for building documentation locally.
+   * - ``[all]``
+     - Installs ``receptor``, ``dataset``, and ``docs`` together (compatible with Python 3.11–3.13).
 
-.. code-block:: bash
+Optional Chemical Quality Scorers
+---------------------------------
 
-   pip install -e ".[all]"
+QED, SA Score, MW, and cLogP are always available out of the box via RDKit, and pre-computed full-series reference scores for all seven benchmarks are bundled inside **mockdock**.
 
-Or with uv:
+To additionally score your generated molecules with the three external tools from the paper:
 
-.. code-block:: bash
+1. **AiZynthFinder** (PyPI optional extra, Python 3.11–3.12):
 
-   uv sync --all-extras
+   .. code-block:: bash
 
-Receptor Preparation & Custom Benchmark Tools
----------------------------------------------
+      pip install -e ".[aizynthfinder]"
+      download_public_data ~/.mockdock/aizynthfinder
 
-For using standard benchmark targets, pre-computed AutoGrid maps are included and no extra tools are needed.
+   Alternatively, point to an existing config or isolated environment via ``MOCKDOCK_AIZYNTH_CONFIG`` and ``MOCKDOCK_AIZYNTH_PYTHON``.
 
-If you are creating **new custom benchmark systems** from raw PDB or CIF files:
+2. **MolSkill** (GitHub-only, isolated environment recommended due to legacy PyTorch Lightning pins):
 
-.. code-block:: bash
+   Install `microsoft/molskill <https://github.com/microsoft/molskill>`_ in a dedicated conda/venv environment, then set:
 
-   # Install ProDy for receptor splitting and cleaning
-   pip install -e ".[receptor]"
+   .. code-block:: bash
 
-   # (Optional) Install CCTBX for complex bond-order assignment
-   conda install -c conda-forge cctbx-base
+      export MOCKDOCK_MOLSKILL_PYTHON=/path/to/molskill-env/bin/python
 
-Building Documentation Locally
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+3. **STOPLIGHT** (GitHub-only standalone repository):
 
-To build these Shibuya Sphinx docs locally:
+   Clone `jimmyjbling/Stoplight <https://github.com/jimmyjbling/Stoplight>`_, install its ``requirements.txt`` in a dedicated environment, and set:
 
-.. code-block:: bash
+   .. code-block:: bash
 
-   pip install -r docs/requirements.txt
-   cd docs
-   make html
-
-Open ``docs/_build/html/index.html`` in your browser.
+      export MOCKDOCK_STOPLIGHT_DIR=/path/to/Stoplight
+      export MOCKDOCK_STOPLIGHT_PYTHON=/path/to/stoplight-env/bin/python
 
 Cache & Scratch Directory
 -------------------------
 
-**mockdock** caches global resources (such as downloaded ChEMBL bioactivity datasets and pre-computed AutoGrid files) in a persistent directory.
-
-By default, this is ``~/.mockdock/``. You can override this path by setting the ``MOCKDOCK_CACHE_DIR`` environment variable:
+**mockdock** caches global resources (such as downloaded ChEMBL bioactivity datasets and custom AutoGrid files) in ``~/.mockdock/`` by default. Override this location with:
 
 .. code-block:: bash
 

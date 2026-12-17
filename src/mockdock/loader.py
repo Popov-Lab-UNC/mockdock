@@ -6,6 +6,7 @@ Used by both MDOracle and MDEvaluator.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import numpy as np
@@ -33,8 +34,16 @@ class BenchmarkLoader:
         self.benchmark_name = benchmark_name
         _pkg = Path(__file__).parent
         self._pkg_bioactivity_dir = _pkg / "bioactivity_data"
+        self._pkg_ref_scores_dir = _pkg / "data" / "reference_scores"
         _pkg_configs_dir = _pkg / "configs"
-        _scratch = Path(scratch_dir).resolve() if scratch_dir else Path.home() / ".mockdock"
+        _default_cache = os.environ.get("MOCKDOCK_CACHE_DIR")
+        _scratch = (
+            Path(scratch_dir).resolve()
+            if scratch_dir
+            else Path(_default_cache).resolve()
+            if _default_cache
+            else Path.home() / ".mockdock"
+        )
         self._bioactivity_data_dir = _scratch / "bioactivity_data"
 
         # Load config
@@ -164,3 +173,10 @@ class BenchmarkLoader:
         if df.is_empty():
             return df
         return df.filter(pl.col(act_col) > threshold)
+
+    def get_reference_scores(self) -> pl.DataFrame:
+        """Return bundled pre-computed chemical quality scores for the full reference series."""
+        ref_file = self._pkg_ref_scores_dir / f"{self.benchmark_name}.csv"
+        if ref_file.exists():
+            return pl.read_csv(ref_file)
+        return pl.DataFrame()

@@ -24,24 +24,24 @@ Expected runtime environment:
 Generate benchmark-specific TOML/config files without launching REINVENT:
 
 ```bash
-cd /work/users/s/h/shuhang/benchmark/exps/libinvent
+cd exps/libinvent
 python run.py --benchmark DPP4 --budget 50 --dry-run
 ```
 
 Run one target for real:
 
 ```bash
-cd /work/users/s/h/shuhang/benchmark/exps/libinvent
+cd exps/libinvent
 python run.py \
   --benchmark DPP4 \
   --budget 50 \
-  --prior-file /work/users/s/h/shuhang/REINVENT4/priors/libinvent.prior
+  --prior-file /path/to/REINVENT4/priors/libinvent.prior
 ```
 
 ## Full benchmark suite
 
 ```bash
-cd /work/users/s/h/shuhang/benchmark/exps/libinvent
+cd exps/libinvent
 sbatch run.sbatch
 ```
 

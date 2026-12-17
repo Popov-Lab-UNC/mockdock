@@ -45,7 +45,7 @@ at `~/.mockdock/bioactivity_data/<benchmark_name>_activity.csv`, and ultimately 
 Run `fetch_bioactivity.py` from the benchmark root:
 
 ```bash
-cd /work/users/s/h/shuhang/benchmark
+cd /path/to/mockdock
 source .venv/bin/activate
 python fetch_bioactivity.py
 ```

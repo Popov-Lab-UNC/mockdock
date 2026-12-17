@@ -295,8 +295,8 @@ def run_benchmark(
 @click.option("--out", default=None)
 @click.option(
     "--model-path",
-    default="/hickory/users/s/h/shuhang/utils/genmol/model_v2.ckpt",
-    help="Path to the GenMol checkpoint.",
+    default=lambda: os.environ.get("GENMOL_MODEL_PATH", ""),
+    help="Path to the GenMol checkpoint (or set GENMOL_MODEL_PATH).",
 )
 @click.option("--batch-size", default=64, show_default=True)
 @click.option("--run-dir", default=None)
@@ -312,18 +312,18 @@ def run_benchmark(
 )
 @click.option(
     "--container-image",
-    default="/hickory/users/s/h/shuhang/utils/genmol/genmol.sif",
-    help="Path to the Apptainer SIF image for GenMol generation.",
+    default=lambda: os.environ.get("GENMOL_CONTAINER_IMAGE", ""),
+    help="Path to the Apptainer SIF image for GenMol generation (or set GENMOL_CONTAINER_IMAGE).",
 )
 @click.option(
     "--genmol-dir",
-    default="/hickory/users/s/h/shuhang/utils/genmol",
-    help="GenMol source directory (mounted as /opt/genmol in container).",
+    default=lambda: os.environ.get("GENMOL_DIR", ""),
+    help="GenMol source directory (mounted as /opt/genmol in container; or set GENMOL_DIR).",
 )
 @click.option(
     "--workdir",
-    default="/hickory/users/s/h/shuhang/devel/mockdock",
-    help="Benchmark working directory.",
+    default=lambda: str(pathlib.Path(__file__).resolve().parents[2]),
+    help="Benchmark working directory (defaults to mockdock repo root).",
 )
 def main(
     benchmarks,

@@ -299,18 +299,19 @@ def torch_cuda_is_available_host() -> bool:
 @click.option("--out", default=None)
 @click.option(
     "--ckpt",
-    default="/hickory/users/s/h/shuhang/utils/invirtuogen/checkpoints/invirtuo_gen_big.ckpt",
-    help="Path to the InVirtuoGen checkpoint file.",
+    default=lambda: os.environ.get("INVIRTUOGEN_CKPT", ""),
+    required=False,
+    help="Path to the InVirtuoGen checkpoint file (or set INVIRTUOGEN_CKPT).",
 )
 @click.option(
     "--invgen-python",
-    default="/hickory/users/s/h/shuhang/utils/invirtuogen/.venv/bin/python",
-    help="Path to python inside InVirtuoGen virtual environment.",
+    default=lambda: os.environ.get("INVIRTUOGEN_PYTHON", sys.executable),
+    help="Path to python inside InVirtuoGen virtual environment (or set INVIRTUOGEN_PYTHON).",
 )
 @click.option(
     "--invgen-dir",
-    default="/hickory/users/s/h/shuhang/utils/invirtuogen",
-    help="Root directory of InVirtuoGen repo.",
+    default=lambda: os.environ.get("INVIRTUOGEN_DIR", ""),
+    help="Root directory of InVirtuoGen repo (or set INVIRTUOGEN_DIR).",
 )
 @click.option("--batch-size", default=64, show_default=True)
 @click.option("--run-dir", default=None)

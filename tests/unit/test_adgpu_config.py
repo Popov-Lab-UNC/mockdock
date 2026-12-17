@@ -78,6 +78,7 @@ def test_mdoracle_adgpu_executable_config(mock_loader, mock_which, tmp_path, mon
     assert oracle._backend_config["adgpu_executable"] == "/mock/oracle_adgpu"
 
     # 5. Test class default resolution on MDOracle
+    monkeypatch.delenv("ADGPU_EXECUTABLE", raising=False)
     monkeypatch.setattr(AutoDockGPUOracle, "DEFAULT_ADGPU_EXECUTABLE", "/mock/class_default_oracle")
     oracle_default = MDOracle("CHK1", run_dir=tmp_path / "run_2")
     assert oracle_default._backend_config["adgpu_executable"] == "/mock/class_default_oracle"
