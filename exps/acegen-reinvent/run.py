@@ -26,6 +26,7 @@ import importlib.util
 import logging
 import os
 import pathlib
+import sys
 
 import click
 import torch
@@ -33,6 +34,13 @@ import yaml
 from omegaconf import OmegaConf, open_dict
 
 from mockdock import MDOracle
+
+EXPS_ROOT = pathlib.Path(__file__).resolve().parent.parent
+if str(EXPS_ROOT) not in sys.path:
+    sys.path.insert(0, str(EXPS_ROOT))
+
+from common.acegen_warmup import warmstart_acegen_model
+from common.warmup import select_initial_compounds
 
 logging.basicConfig(
     level=logging.INFO,
@@ -171,6 +179,8 @@ def run_benchmark(
     outputs_root: pathlib.Path,
     acegen_root: pathlib.Path,
     n_warmup: int,
+    warmup_epochs: int,
+    warmup_lr: float,
     clip_reward_upper_bound: bool,
     run_parent: pathlib.Path,
     require_pose_rmsd: bool | None = None,
@@ -199,8 +209,9 @@ def run_benchmark(
     log.info("Run directory: %s", oracle.run_dir)
 
     # ── Initial compound warmup ────────────────────────────────────────────────
-    if n_warmup > 0:
-        warmup_oracle(oracle, output_dir, n=n_warmup)
+    warmup_compounds = select_initial_compounds(
+        oracle, n_warmup=n_warmup, output_dir=output_dir
+    )
 
     remaining = oracle.budget_remaining
     log.info("Oracle budget remaining after warmup: %d", remaining)
@@ -208,6 +219,18 @@ def run_benchmark(
     # ── Load config ────────────────────────────────────────────────────────────
     config_path = SCRIPT_DIR / "config.yaml"
     cfg = OmegaConf.load(config_path)
+    if warmup_compounds and warmup_epochs > 0:
+        warmup_model = warmstart_acegen_model(
+            base_model_name=cfg.model,
+            warmup_compounds=warmup_compounds,
+            output_dir=output_dir,
+            benchmark=benchmark,
+            epochs=warmup_epochs,
+            lr=warmup_lr,
+            seed=seed,
+        )
+        with open_dict(cfg):
+            cfg.model = warmup_model
     cfg = _build_cfg(cfg, benchmark, seed, remaining, output_dir)
 
     # ── Fragment conditioning via oracle.fragment_smiles_with_dummies ────────
@@ -304,7 +327,21 @@ def run_benchmark(
     "--n-warmup",
     default=25,
     show_default=True,
-    help="Number of initial compounds to pre-score as oracle warmup (0 to skip).",
+    help="Number of initial compounds to use for supervised warm-start (0 to skip).",
+)
+@click.option(
+    "--warmup-epochs",
+    default=5,
+    show_default=True,
+    type=int,
+    help="Number of supervised NLL warm-start epochs on initial compounds (0 to skip).",
+)
+@click.option(
+    "--warmup-lr",
+    default=1e-4,
+    show_default=True,
+    type=float,
+    help="Learning rate for supervised warm-start on initial compounds.",
 )
 @click.option(
     "--run-dir",
@@ -323,7 +360,17 @@ def run_benchmark(
     help="Gate rewards by fragment pose RMSD (defaults to benchmark config if not set).",
 )
 def main(
-    benchmarks, budget, seed, out, acegen_root, n_warmup, run_dir, clip_reward_upper_bound, require_pose_rmsd
+    benchmarks,
+    budget,
+    seed,
+    out,
+    acegen_root,
+    n_warmup,
+    warmup_epochs,
+    warmup_lr,
+    run_dir,
+    clip_reward_upper_bound,
+    require_pose_rmsd,
 ):
     """Run AceGen-REINVENT against mockdock benchmarks."""
     import datetime
@@ -362,6 +409,8 @@ def main(
             outputs_root=outputs_root,
             acegen_root=acegen_path,
             n_warmup=n_warmup,
+            warmup_epochs=warmup_epochs,
+            warmup_lr=warmup_lr,
             clip_reward_upper_bound=clip_reward_upper_bound,
             run_parent=run_parent,
             require_pose_rmsd=require_pose_rmsd,

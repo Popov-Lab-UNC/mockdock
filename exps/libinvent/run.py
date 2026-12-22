@@ -14,6 +14,7 @@ import logging
 import math
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -21,16 +22,24 @@ from collections import defaultdict
 
 import click
 import polars as pl
+from rdkit import Chem
+from rdkit.Chem import rdRGroupDecomposition
 
 PROJECT_SRC = (pathlib.Path(__file__).resolve().parents[2] / "src").resolve()
 if str(PROJECT_SRC) not in sys.path:
     sys.path.insert(0, str(PROJECT_SRC))
 
+EXPS_ROOT = pathlib.Path(__file__).resolve().parent.parent
+if str(EXPS_ROOT) not in sys.path:
+    sys.path.insert(0, str(EXPS_ROOT))
+
+from common.warmup import select_initial_compounds
 from mockdock import MDEvaluator, MDOracle
 
 BENCHMARKS = ["DPP4", "CHK1", "ITK", "PEPCK", "TTK", "VEGFR2", "PptT"]
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 TEMPLATE_PATH = SCRIPT_DIR / "templates" / "libinvent_base.toml"
+TL_TEMPLATE_PATH = SCRIPT_DIR / "templates" / "libinvent_tl.toml"
 
 logging.basicConfig(
     level=logging.INFO,
@@ -53,41 +62,196 @@ def _require_scaffold(oracle: MDOracle) -> str:
     return scaffold
 
 
-def warmup_oracle(oracle: MDOracle, output_dir: pathlib.Path, n: int = 25) -> None:
-    """Pre-score a small set of initial compounds to warm up docking and
-    establish baseline data.  Uses at most *n* oracle calls."""
-    initial_df = oracle.get_initial_compounds()
-    if initial_df.is_empty():
-        log.info("No initial compounds available for warmup.")
-        return
+def _prepare_libinvent_tl_pairs(
+    warmup_compounds: list[tuple[str, float]],
+    scaffold: str,
+) -> list[tuple[str, str]]:
+    """Decompose initial compounds onto ``scaffold`` into LibINVENT TL pairs.
 
-    smiles_col = "canonical_smiles"
-    subset = initial_df.head(n)
-    smiles_list = subset[smiles_col].to_list()
+    Uses standard RDKit ``RGroupDecompose`` against the benchmark scaffold.
+    If standard decomposition fails for a compound (e.g. ring-fused cores),
+    that compound is skipped without ad-hoc workarounds.
 
-    if "score" in subset.columns:
+    Returns a list of ``(scaffold_with_bracket_dummies, "R1|R2|...")`` pairs
+    formatted for REINVENT4's ``DecoratorVocabulary`` (``[*]`` in scaffolds,
+    bare ``*`` and ``|`` in decorations).
+    """
+    if not warmup_compounds or not scaffold:
+        return []
+
+    scaf_mol = Chem.MolFromSmiles(scaffold)
+    if scaf_mol is None:
+        log.warning("Could not parse LibINVENT scaffold '%s' for TL decomposition.", scaffold)
+        return []
+
+    idx = 1
+    for atom in scaf_mol.GetAtoms():
+        if atom.GetAtomicNum() == 0:
+            atom.SetAtomMapNum(idx)
+            idx += 1
+
+    mols = []
+    for smi, _ in warmup_compounds:
+        mol = Chem.MolFromSmiles(smi)
+        if mol is not None:
+            mols.append(mol)
+
+    if not mols:
+        return []
+
+    groups, unmatched = rdRGroupDecomposition.RGroupDecompose(
+        [scaf_mol], mols, asSmiles=True
+    )
+    if unmatched:
         log.info(
-            "Using pre-computed docking scores for %d warmup compounds.",
-            len(smiles_list),
+            "LibINVENT standard R-group decomposition matched %d/%d initial compounds (%d unmatched).",
+            len(groups),
+            len(mols),
+            len(unmatched),
         )
-        scores = {
-            row["canonical_smiles"]: row["score"]
-            for row in subset.iter_rows(named=True)
-        }
-    else:
-        log.info("Warming up oracle with %d initial compounds …", len(smiles_list))
-        scores = oracle.score(smiles_list)
 
-    nonzero = sum(1 for v in scores.values() if v > 0)
-    log.info("Warmup complete: %d/%d compounds scored > 0.", nonzero, len(smiles_list))
+    pairs: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for grp in groups:
+        core_smi = grp.get("Core")
+        if not core_smi:
+            continue
 
-    # Save warmup results alongside the main outputs
-    warmup_csv = output_dir / "initial_compounds_warmup.csv"
-    with open(warmup_csv, "w") as fh:
-        fh.write("smiles,score\n")
-        for smi, score in scores.items():
-            fh.write(f"{smi},{score}\n")
-    log.info("Warmup results saved to %s", warmup_csv)
+        # Identify which mapped attachment points have non-hydrogen R-groups
+        non_h_rgroups: dict[str, str] = {}
+        h_map_nums: set[int] = set()
+        for key, r_smi in grp.items():
+            if not key.startswith("R"):
+                continue
+            r_mol = Chem.MolFromSmiles(r_smi)
+            if r_mol is None:
+                continue
+            # Find attachment map number on dummy atom
+            dummy_maps = [
+                a.GetAtomMapNum()
+                for a in r_mol.GetAtoms()
+                if a.GetAtomicNum() == 0 and a.GetAtomMapNum() > 0
+            ]
+            if not dummy_maps:
+                continue
+            map_num = dummy_maps[0]
+            # Heavy atoms excluding dummy (*) and hydrogen (H)
+            n_real_heavy = sum(
+                1 for a in r_mol.GetAtoms() if a.GetAtomicNum() not in (0, 1)
+            )
+            if n_real_heavy == 0:
+                h_map_nums.add(map_num)
+                continue
+
+            # Clear map number and isotope on dummy atom so RDKit writes bare '*'
+            rw_r = Chem.RWMol(r_mol)
+            for a in rw_r.GetAtoms():
+                if a.GetAtomicNum() == 0:
+                    a.SetAtomMapNum(0)
+                    a.SetIsotope(0)
+            clean_r = Chem.MolToSmiles(rw_r.GetMol(), canonical=True, isomericSmiles=False)
+            # Ensure bare '*' (not '[*]') for decoration_vocabulary
+            clean_r = clean_r.replace("[*]", "*")
+            non_h_rgroups[str(map_num)] = clean_r
+
+        if not non_h_rgroups:
+            continue
+
+        # Remove hydrogen-only attachment dummies from core so only real R-groups remain
+        core_mol = Chem.MolFromSmiles(core_smi)
+        if core_mol is None:
+            continue
+        if h_map_nums:
+            rw_core = Chem.RWMol(core_mol)
+            to_remove = [
+                a.GetIdx()
+                for a in rw_core.GetAtoms()
+                if a.GetAtomicNum() == 0 and a.GetAtomMapNum() in h_map_nums
+            ]
+            for atom_idx in sorted(to_remove, reverse=True):
+                rw_core.RemoveAtom(atom_idx)
+            core_mol = rw_core.GetMol()
+            try:
+                Chem.SanitizeMol(core_mol)
+            except Exception:
+                continue
+
+        mapped_core_smi = Chem.MolToSmiles(core_mol, canonical=True, isomericSmiles=False)
+        order = re.findall(r"\[\*:(\d+)\]", mapped_core_smi)
+        if not order or any(m not in non_h_rgroups for m in order):
+            continue
+
+        tl_scaffold = re.sub(r"\[\*:\d+\]", "[*]", mapped_core_smi)
+        tl_decorations = "|".join(non_h_rgroups[m] for m in order)
+        pair = (tl_scaffold, tl_decorations)
+        if pair not in seen:
+            seen.add(pair)
+            pairs.append(pair)
+
+    return pairs
+
+
+def _run_libinvent_tl(
+    pairs: list[tuple[str, str]],
+    output_dir: pathlib.Path,
+    benchmark: str,
+    ts: str,
+    prior_file: pathlib.Path,
+    device: str,
+    warmup_epochs: int,
+    warmup_lr: float,
+    dry_run: bool,
+) -> pathlib.Path:
+    """Run REINVENT4 transfer learning on decomposed initial compounds."""
+    tl_smi_file = output_dir / "initial_compounds_tl.smi"
+    with open(tl_smi_file, "w", encoding="utf-8") as fh:
+        for scaf_smi, dec_smi in pairs:
+            fh.write(f"{scaf_smi}\t{dec_smi}\n")
+
+    tl_out_model = output_dir / f"libinvent_warmup_{benchmark}_{ts}.model"
+    tl_template = TL_TEMPLATE_PATH.read_text(encoding="utf-8")
+    tl_values = {
+        "__DEVICE__": device,
+        "__TB_LOGDIR__": str(output_dir / "tb_logs_tl"),
+        "__JSON_OUT_CONFIG__": str(output_dir / f"config_tl_{ts}.json"),
+        "__NUM_EPOCHS__": str(warmup_epochs),
+        "__BATCH_SIZE__": str(min(len(pairs), 16)),
+        "__INPUT_MODEL_FILE__": str(prior_file),
+        "__TL_SMILES_FILE__": str(tl_smi_file),
+        "__OUTPUT_MODEL_FILE__": str(tl_out_model),
+        "__LR__": str(warmup_lr),
+    }
+    tl_toml = output_dir / f"libinvent_tl_{benchmark}_{ts}.toml"
+    tl_toml.write_text(_render_toml(tl_template, tl_values), encoding="utf-8")
+
+    tl_log = output_dir / f"reinvent_tl_{benchmark}_{ts}.log"
+    reinvent_bin = shutil.which("reinvent") or str(
+        pathlib.Path(sys.executable).parent / "reinvent"
+    )
+    cmd = [reinvent_bin, "-l", str(tl_log), str(tl_toml)]
+    if dry_run:
+        log.info("Dry run: would execute TL: %s", " ".join(cmd))
+        return tl_out_model
+
+    log.info(
+        "Running LibINVENT transfer learning warm-up on %d pairs (%d epochs, lr=%.1e) …",
+        len(pairs),
+        warmup_epochs,
+        warmup_lr,
+    )
+    subprocess.run(cmd, check=True)
+    # REINVENT4 saves final epoch model at tl_out_model (or <stem>.<epoch>.model)
+    if tl_out_model.exists():
+        return tl_out_model
+    epoch_candidate = pathlib.Path(f"{tl_out_model}.{warmup_epochs}.model")
+    if epoch_candidate.exists():
+        return epoch_candidate
+    candidates = sorted(output_dir.glob(f"libinvent_warmup_{benchmark}_{ts}*"))
+    if candidates:
+        return candidates[-1]
+    raise FileNotFoundError(
+        f"LibINVENT transfer learning completed but output model not found at {tl_out_model}"
+    )
 
 
 def _render_toml(template: str, values: dict[str, str]) -> str:
@@ -130,6 +294,8 @@ def run_benchmark(
     run_parent: pathlib.Path,
     prior_file: pathlib.Path,
     n_warmup: int,
+    warmup_epochs: int,
+    warmup_lr: float,
     device: str,
     docking_backend: str,
     clip_reward_upper_bound: bool,
@@ -155,14 +321,41 @@ def run_benchmark(
     scaffold_file = output_dir / "scaffolds.smi"
     scaffold_file.write_text(f"{scaffold}\n", encoding="utf-8")
 
-    if n_warmup > 0:
-        warmup_oracle(oracle, output_dir, n=n_warmup)
+    warmup_compounds = select_initial_compounds(
+        oracle, n_warmup=n_warmup, output_dir=output_dir
+    )
 
     remaining_budget = oracle.budget_remaining
     log.info("Oracle budget remaining after warmup: %d", remaining_budget)
 
-    template = TEMPLATE_PATH.read_text(encoding="utf-8")
     ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    active_model_file = prior_file
+    if warmup_compounds and warmup_epochs > 0:
+        tl_pairs = _prepare_libinvent_tl_pairs(warmup_compounds, scaffold)
+        if tl_pairs:
+            active_model_file = _run_libinvent_tl(
+                pairs=tl_pairs,
+                output_dir=output_dir,
+                benchmark=benchmark,
+                ts=ts,
+                prior_file=prior_file,
+                device=device,
+                warmup_epochs=warmup_epochs,
+                warmup_lr=warmup_lr,
+                dry_run=dry_run,
+            )
+            log.info(
+                "Using TL-warmed model for both prior_file and agent_file: %s",
+                active_model_file,
+            )
+        else:
+            log.warning(
+                "LibINVENT standard R-group decomposition yielded 0 pairs for %s; "
+                "proceeding with base prior without TL warm-up.",
+                benchmark,
+            )
+
+    template = TEMPLATE_PATH.read_text(encoding="utf-8")
     # Keep RL running long enough that budget, not step count, controls termination.
     max_steps = max(1_000_000, math.ceil(remaining_budget / 64))
     eff_pose_rmsd = (
@@ -173,8 +366,8 @@ def run_benchmark(
         "__TB_LOGDIR__": str(output_dir / "tb_logs"),
         "__JSON_OUT_CONFIG__": str(output_dir / f"config_{ts}.json"),
         "__SUMMARY_CSV_PREFIX__": str(output_dir / f"libinvent_{benchmark}_{ts}"),
-        "__PRIOR_FILE__": str(prior_file),
-        "__AGENT_FILE__": str(prior_file),
+        "__PRIOR_FILE__": str(active_model_file),
+        "__AGENT_FILE__": str(active_model_file),
         "__SCAFFOLDS_FILE__": str(scaffold_file),
         "__CHKPT_FILE__": str(output_dir / f"libinvent_{benchmark}_{ts}.chkpt"),
         "__MAX_STEPS__": str(max_steps),
@@ -422,7 +615,21 @@ def reconcile_libinvent_run(
     "--n-warmup",
     default=25,
     show_default=True,
-    help="Number of initial compounds to pre-score as oracle warmup (0 to skip).",
+    help="Number of initial compounds to use for transfer-learning warm-up (0 to skip).",
+)
+@click.option(
+    "--warmup-epochs",
+    default=5,
+    show_default=True,
+    type=int,
+    help="Number of LibINVENT transfer-learning warm-up epochs on initial compounds (0 to skip).",
+)
+@click.option(
+    "--warmup-lr",
+    default=1e-4,
+    show_default=True,
+    type=float,
+    help="Learning rate for LibINVENT transfer-learning warm-up.",
 )
 @click.option("--device", default="cuda:0", show_default=True)
 @click.option(
@@ -451,6 +658,8 @@ def main(
     run_dir,
     prior_file,
     n_warmup,
+    warmup_epochs,
+    warmup_lr,
     device,
     docking_backend,
     clip_reward_upper_bound,
@@ -496,6 +705,8 @@ def main(
             run_parent=run_parent,
             prior_file=prior_path,
             n_warmup=n_warmup,
+            warmup_epochs=warmup_epochs,
+            warmup_lr=warmup_lr,
             device=device,
             docking_backend=docking_backend,
             clip_reward_upper_bound=clip_reward_upper_bound,

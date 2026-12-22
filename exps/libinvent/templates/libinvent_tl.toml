@@ -1,0 +1,24 @@
+run_type = "transfer_learning"
+device = "__DEVICE__"
+tb_logdir = "__TB_LOGDIR__"
+json_out_config = "__JSON_OUT_CONFIG__"
+
+[parameters]
+num_epochs = __NUM_EPOCHS__
+save_every_n_epochs = __NUM_EPOCHS__
+batch_size = __BATCH_SIZE__
+sample_batch_size = 100
+num_refs = 0
+standardize_smiles = false
+randomize_smiles = false
+randomize_all_smiles = false
+tb_isim = false
+
+input_model_file = "__INPUT_MODEL_FILE__"
+smiles_file = "__TL_SMILES_FILE__"
+output_model_file = "__OUTPUT_MODEL_FILE__"
+
+[scheduler]
+lr = __LR__
+step = 1
+gamma = 1.0

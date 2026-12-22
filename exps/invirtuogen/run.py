@@ -16,10 +16,17 @@ import socket
 import json
 import threading
 import subprocess
+import sys
 import time
 import click
 
 from mockdock import MDOracle
+
+EXPS_ROOT = pathlib.Path(__file__).resolve().parent.parent
+if str(EXPS_ROOT) not in sys.path:
+    sys.path.insert(0, str(EXPS_ROOT))
+
+from common.warmup import select_initial_compounds
 
 logging.basicConfig(
     level=logging.INFO,
@@ -35,8 +42,14 @@ BENCHMARKS = ["DPP4", "CHK1", "ITK", "PEPCK", "TTK", "VEGFR2", "PptT"]
 class OracleServer:
     """A lightweight TCP socket server wrapping MDOracle to score SMILES batches."""
     
-    def __init__(self, oracle: MDOracle, host: str = "127.0.0.1"):
+    def __init__(
+        self,
+        oracle: MDOracle,
+        output_dir: pathlib.Path | None = None,
+        host: str = "127.0.0.1",
+    ):
         self.oracle = oracle
+        self.output_dir = output_dir
         self.host = host
         self.server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         # Bind to port 0 to let the OS select an available port
@@ -98,18 +111,13 @@ class OracleServer:
                         client_socket.sendall((json.dumps(res) + "\n").encode("utf-8"))
                     elif action == "get_initial_compounds":
                         n = req.get("n", 25)
-                        initial_df = self.oracle.get_initial_compounds()
-                        compounds = []
-                        if not initial_df.is_empty():
-                            subset = initial_df.head(n)
-                            smiles_col = "canonical_smiles"
-                            for row in subset.iter_rows(named=True):
-                                smiles = row[smiles_col]
-                                score = row.get("score") if "score" in row else None
-                                if score is None:
-                                    scores = self.oracle.score([smiles])
-                                    score = scores.get(smiles, 0.0)
-                                compounds.append({"smiles": smiles, "score": score})
+                        selected = select_initial_compounds(
+                            self.oracle, n_warmup=n, output_dir=self.output_dir
+                        )
+                        compounds = [
+                            {"smiles": smi, "score": score}
+                            for smi, score in selected
+                        ]
                         res = {
                             "status": "ok",
                             "compounds": compounds
@@ -174,7 +182,7 @@ def run_benchmark(
     log.info("Scaffold conditioning: %s", scaffold)
 
     # Start the TCP socket server
-    server = OracleServer(oracle)
+    server = OracleServer(oracle, output_dir=output_dir)
     server.start()
 
     t0 = time.time()

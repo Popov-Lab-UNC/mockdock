@@ -25,6 +25,12 @@ import pandas as pd
 
 from mockdock import MDOracle
 
+EXPS_ROOT = pathlib.Path(__file__).resolve().parent.parent
+if str(EXPS_ROOT) not in sys.path:
+    sys.path.insert(0, str(EXPS_ROOT))
+
+from common.warmup import select_initial_compounds
+
 logging.basicConfig(
     level=logging.INFO,
     format="[%(asctime)s] %(levelname)s %(message)s",
@@ -106,6 +112,7 @@ def run_benchmark(
     container_image: str,
     genmol_dir: str,
     workdir: str,
+    n_warmup: int = 25,
     require_pose_rmsd: bool | None = None,
 ):
     log.info("=" * 60)
@@ -131,21 +138,9 @@ def run_benchmark(
     )
     log.info("Run directory: %s", oracle.run_dir)
 
-    initial_df = oracle.get_initial_compounds()
-    if initial_df.is_empty():
-        log.info("No initial compounds available.")
-    else:
-        # Determine the correct score column name (usually reward_score or score)
-        score_col = None
-        for col in ["reward_score", "score"]:
-            if col in initial_df.columns:
-                score_col = col
-                break
-        if score_col is not None:
-            nonzero = (initial_df[score_col] > 0).sum()
-            log.info("Initial compounds: %d, pre-computed reward > 0: %d", len(initial_df), nonzero)
-        else:
-            log.info("Initial compounds: %d", len(initial_df))
+    warmup_compounds = select_initial_compounds(
+        oracle, n_warmup=n_warmup, output_dir=output_dir
+    )
 
     scaffold = oracle.fragment_smiles_with_dummies
     if scaffold:
@@ -156,31 +151,15 @@ def run_benchmark(
 
     t0 = time.time()
 
-    population: list[tuple[float, str]] = []
-    if not initial_df.is_empty():
-        score_col = None
-        for col in ["reward_score", "score"]:
-            if col in initial_df.columns:
-                score_col = col
-                break
-        if score_col is not None:
-            for row in initial_df.iter_rows(named=True):
-                smi = row["canonical_smiles"]
-                val = row[score_col]
-                if val is not None and not math.isnan(val) and val > 0:
-                    population.append((val, smi))
-            
-            # Sort starting population by reward score descending
-            population.sort(reverse=True)
-            # Limit the initial population to batch_size
-            population = population[:batch_size]
-            log.info(
-                "Initialized starting population with %d ChEMBL seed compounds. Best score: %.4f",
-                len(population),
-                population[0][0] if population else 0.0,
-            )
-        else:
-            log.warning("No pre-computed score column found in initial compounds.")
+    population: list[tuple[float, str]] = [
+        (score, smi) for smi, score in warmup_compounds
+    ][:batch_size]
+    if population:
+        log.info(
+            "Initialized starting population with %d ChEMBL seed compounds. Best score: %.4f",
+            len(population),
+            population[0][0],
+        )
 
     rounds = 0
     while oracle.budget_remaining > 0:
@@ -299,6 +278,13 @@ def run_benchmark(
     help="Path to the GenMol checkpoint (or set GENMOL_MODEL_PATH).",
 )
 @click.option("--batch-size", default=64, show_default=True)
+@click.option(
+    "--n-warmup",
+    default=25,
+    show_default=True,
+    type=int,
+    help="Number of initial compounds to seed the evolutionary population (0 to skip).",
+)
 @click.option("--run-dir", default=None)
 @click.option(
     "--clip-reward-upper-bound/--no-clip-reward-upper-bound",
@@ -332,6 +318,7 @@ def main(
     out,
     model_path,
     batch_size,
+    n_warmup,
     run_dir,
     clip_reward_upper_bound,
     require_pose_rmsd,
@@ -365,6 +352,7 @@ def main(
             container_image=container_image,
             genmol_dir=genmol_dir,
             workdir=workdir,
+            n_warmup=n_warmup,
             require_pose_rmsd=require_pose_rmsd,
         )
 
