@@ -7,14 +7,15 @@ import sys
 
 import pytest
 
+from mockdock.loader import BenchmarkLoader
+
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 EXPS_ROOT = REPO_ROOT / "exps"
 if str(EXPS_ROOT) not in sys.path:
     sys.path.insert(0, str(EXPS_ROOT))
 
-from common.warmup import select_initial_compounds
-from libinvent.run import _prepare_libinvent_tl_pairs
-from mockdock.loader import BenchmarkLoader
+from common.warmup import select_initial_compounds  # noqa: E402
+from libinvent.run import _prepare_libinvent_tl_pairs  # noqa: E402
 
 
 class _DummyOracle:
