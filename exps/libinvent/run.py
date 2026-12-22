@@ -62,6 +62,21 @@ def _require_scaffold(oracle: MDOracle) -> str:
     return scaffold
 
 
+def _has_multiple_attachments_same_atom(mol: Chem.Mol) -> bool:
+    """Return True if any non-dummy atom is bonded to more than one dummy (*) atom.
+
+    REINVENT4's LibINVENT transfer learning (``check_separator``) rejects
+    scaffolds with multiple attachment points on the same atom.
+    """
+    for atom in mol.GetAtoms():
+        if atom.GetAtomicNum() == 0:
+            continue
+        n_dummy_nbrs = sum(1 for nbr in atom.GetNeighbors() if nbr.GetAtomicNum() == 0)
+        if n_dummy_nbrs > 1:
+            return True
+    return False
+
+
 def _prepare_libinvent_tl_pairs(
     warmup_compounds: list[tuple[str, float]],
     scaffold: str,
@@ -69,8 +84,9 @@ def _prepare_libinvent_tl_pairs(
     """Decompose initial compounds onto ``scaffold`` into LibINVENT TL pairs.
 
     Uses standard RDKit ``RGroupDecompose`` against the benchmark scaffold.
-    If standard decomposition fails for a compound (e.g. ring-fused cores),
-    that compound is skipped without ad-hoc workarounds.
+    If standard decomposition fails for a compound (e.g. ring-fused cores) or
+    produces multiple attachment points on the same atom (unsupported by
+    REINVENT4 LibINVENT TL), that compound is skipped without ad-hoc workarounds.
 
     Returns a list of ``(scaffold_with_bracket_dummies, "R1|R2|...")`` pairs
     formatted for REINVENT4's ``DecoratorVocabulary`` (``[*]`` in scaffolds,
@@ -179,6 +195,13 @@ def _prepare_libinvent_tl_pairs(
         mapped_core_smi = Chem.MolToSmiles(core_mol, canonical=True, isomericSmiles=False)
         order = re.findall(r"\[\*:(\d+)\]", mapped_core_smi)
         if not order or any(m not in non_h_rgroups for m in order):
+            continue
+
+        if len(order) > 1 and _has_multiple_attachments_same_atom(core_mol):
+            log.info(
+                "Skipping LibINVENT TL pair with multiple attachment points on the same atom: %s",
+                re.sub(r"\[\*:\d+\]", "[*]", mapped_core_smi),
+            )
             continue
 
         tl_scaffold = re.sub(r"\[\*:\d+\]", "[*]", mapped_core_smi)

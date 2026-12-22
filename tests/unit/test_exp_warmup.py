@@ -63,7 +63,7 @@ def test_select_initial_compounds_zero_and_cap(tmp_path):
     "bm,expect_nonempty",
     [
         ("CHK1", True),
-        ("DPP4", True),
+        ("DPP4", False),  # Two attachment points on same atom -> rejected by REINVENT4 LibINVENT TL
         ("ITK", True),
         ("PEPCK", True),
         ("PptT", True),

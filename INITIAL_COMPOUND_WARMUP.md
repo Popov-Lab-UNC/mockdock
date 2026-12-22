@@ -21,11 +21,11 @@ Implemented in [`exps/common/warmup.py`](exps/common/warmup.py) (`select_initial
 
 | Benchmark | Total Initial Compounds (Lowest Quartile) | Positive-Scoring (`score > 0`) | Standard LibINVENT R-Group Matches |
 | :--- | :---: | :---: | :---: |
-| **CHK1** | 11 | 10 | 9 / 10 (unmatched: ring/substitution mismatch) |
-| **DPP4** | 9 | 9 | 9 / 9 |
+| **CHK1** | 11 | 10 | 8 / 10 (unmatched: ring/substitution mismatch) |
+| **DPP4** | 9 | 9 | 0 / 9 (2 attachments on same atom; rejected by REINVENT4 TL) |
 | **ITK** | 6 | 5 | 5 / 5 |
 | **PEPCK** | 6 | 5 | 5 / 5 |
-| **PptT** | 15 | 14 | 14 / 14 |
+| **PptT** | 15 | 14 | 12 / 14 (unique TL pairs) |
 | **TTK** | 7 | 6 | 0 / 6 (fused bicyclic ring across attachment points) |
 | **VEGFR2** | 6 | 5 | 5 / 5 |
 
