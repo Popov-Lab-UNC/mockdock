@@ -101,6 +101,7 @@ class MockdockOracle:
             clip_reward_upper_bound=self._clip_reward_upper_bound,
             require_pose_rmsd=self._require_pose_rmsd,
             model=self._model,
+            overwrite=True,
         )
         atexit.register(self._finalize)
         logger.info(
