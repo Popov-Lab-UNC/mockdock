@@ -6,7 +6,7 @@
 
 **mockdock** is a docking-based benchmarking package for chemical language models (CLMs) and generative algorithms performing fragment-constrained molecular design. Each benchmark pairs a curated PDB crystal structure with bioactivity-annotated compounds, evaluating models on their ability to decorate core fragments into high-scoring molecules while preserving the crystallographic binding mode. Illustration by luna eve.
 
-[Documentation](https://popov-lab-unc.github.io/mockdock/) &nbsp;|&nbsp; [Paper](https://doi.org/10.64898/2026.12.17.774895)
+[Documentation](https://popov-lab-unc.github.io/mockdock/) &nbsp;|&nbsp; [Paper](https://www.biorxiv.org/content/10.64898/2026.12.17.774895v1)
 
 ## Installation
 
