@@ -225,10 +225,10 @@ def run_benchmark(
             cwd=invgen_dir,
             capture_output=True,
             text=True,
-            timeout=7200, # 2 hours timeout
+            timeout=14400, # 4 hours timeout
         )
     except subprocess.TimeoutExpired:
-        log.warning("InVirtuoGen subprocess timed out after 2 hours.")
+        log.warning("InVirtuoGen subprocess timed out after 4 hours.")
         result = None
 
     # Shutdown the TCP server

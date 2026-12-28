@@ -385,21 +385,20 @@ class MockDockInVirtuoOptimizer(InVirtuoFMOptimizer):
             for i in range(num_samples):
                 n_oracle.append(self.bandit.select_length())
 
-        with torch.autocast(self.device.type, dtype=torch.float16, enabled=self.device.type == "cuda"):
-            all_seqs, all_x_0 = self.model.sample(
-                prompt=prompts,
-                num_samples=num_samples,
-                temperature=self.config.temperature,
-                noise=0,
-                oracle=n_oracle,
-                start_t=self.config.start_t,
-                fade_prompt=False,
-                force_prompt=True,
-                dt=self.config.dt,
-                temperature_scaling=False,
-                eta=self.config.eta,
-                return_uni=True,
-            )
+        all_seqs, all_x_0 = self.model.sample(
+            prompt=prompts,
+            num_samples=num_samples,
+            temperature=self.config.temperature,
+            noise=0,
+            oracle=n_oracle,
+            start_t=self.config.start_t,
+            fade_prompt=False,
+            force_prompt=True,
+            dt=self.config.dt,
+            temperature_scaling=False,
+            eta=self.config.eta,
+            return_uni=True,
+        )
 
         valid, all_smiles, metrics = evaluate_smiles(
             all_seqs, self.tokenizer, exclude_salts=True, return_values=True, print_flag=False, print_metrics=False, return_unique_indices=True
@@ -431,7 +430,7 @@ class MockDockInVirtuoOptimizer(InVirtuoFMOptimizer):
         self.prev_novelty = novelty
         self.prev_validity = metrics["validity"]
 
-        print(f"Batch metrics: validity={metrics['validity']:.2f}%, novelty={novelty:.2f}%, n_novel={len(novel_indices)}, budget_remaining={self.oracle.client.get_budget_remaining()}")
+        print(f"Batch metrics: validity={metrics['validity']:.2f}%, novelty={novelty * 100:.2f}%, n_novel={len(novel_indices)}, budget_remaining={self.oracle.client.get_budget_remaining()}")
 
         # Update scores, prompter/bandit, and training lists for all novel valid molecules
         for i in novel_indices:
