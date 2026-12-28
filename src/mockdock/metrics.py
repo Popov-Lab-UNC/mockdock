@@ -101,10 +101,10 @@ def scaffold_diversity(smiles_list: list[str]) -> float:
     return len(scaffolds) / len(smiles_list)
 
 
-def novelty(generated: list[str], reference: set[str]) -> float:
-    """Fraction of generated canonical SMILES absent from the reference set."""
+def novelty(generated: list[str], reference: set[str]) -> float | None:
+    """Fraction of generated canonical SMILES absent from the reference set (None if empty)."""
     if not generated:
-        return 0.0
+        return None
     if not reference:
         return 1.0
     novel = sum(1 for s in generated if s not in reference)

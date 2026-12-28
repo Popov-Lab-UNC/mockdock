@@ -146,16 +146,22 @@ class MockDockOracleAdapter:
         if self.finish:
             return 0.0 if is_str else [0.0] * len(smiles_lst)
         
-        # Call host socket server to score the batch
+        # Call host socket server to score the batch (all SMILES including invalids/duplicates consume budget)
         scores_dict = self.client.score(smiles_lst)
         scores = [scores_dict.get(smi, 0.0) for smi in smiles_lst]
-        
+
         for smi, score in zip(smiles_lst, scores):
             self._call_count += 1
-            # Cache the latest/highest score for PMO population selections
+            if not smi or smi == "INVALID":
+                continue
+            if Chem.MolFromSmiles(smi) is None:
+                continue
+            # Cache the highest score for PMO population selections
             if smi not in self.mol_buffer:
                 self.mol_buffer[smi] = [score, self._call_count]
-                
+            elif score > self.mol_buffer[smi][0]:
+                self.mol_buffer[smi][0] = score
+
         return scores[0] if is_str else scores
 
     def assign_evaluator(self, evaluator):
@@ -188,14 +194,39 @@ class MockDockInVirtuoOptimizer(InVirtuoFMOptimizer):
         kwargs.setdefault("start_seed", kwargs.get("seed", 0))
         kwargs.setdefault("start_rank", 0)
 
+        self.n_warmup = int(kwargs.get("n_warmup", 0))
+        self.seed = int(kwargs.get("seed", 0))
+
         # Filter kwargs to only contain valid fields to avoid unexpected keyword argument errors
         # in OptimizerConfig constructor. Valid keys include those in OptimizerConfig plus base optimizer keys
         valid_keys = set(OptimizerConfig.__dataclass_fields__.keys()) | {"device", "output_dir", "max_oracle_calls"}
         filtered_kwargs = {k: v for k, v in kwargs.items() if k in valid_keys}
 
         super().__init__(*args, **filtered_kwargs)
+        self.config.n_warmup = self.n_warmup
         self.oracle = MockDockOracleAdapter(client, max_oracle_calls=kwargs.get("max_oracle_calls", 1000))
         self.scaffold_tokens = scaffold_tokens
+
+    def log_intermediate(self, mols=None, scores=None, finish=False):
+        pass
+
+    def save_result(self, suffix=None):
+        pass
+
+    def save_result_tot(self, suffix=None):
+        pass
+
+    def save_qed_sa(self, oracle):
+        pass
+
+    def _optimize(self, oracle, config):
+        """Run the full fixed-budget optimization loop without TDC early stopping or plotting."""
+        self.oracle.assign_evaluator(oracle)
+        self.model.gen_batch_size = self.config.offspring_size * 2
+        print("Initializing population...")
+        self.initialize_population()
+        while not self.finish:
+            self.evolve_population()
 
     def initialize_population(self):
         B = int(self.config.first_pop_size * 1.1)
@@ -250,7 +281,7 @@ class MockDockInVirtuoOptimizer(InVirtuoFMOptimizer):
         self.train_scores = valid_scores
 
         # Get and process initial warmup compounds if requested
-        n_warmup = getattr(self.config, "n_warmup", 0)
+        n_warmup = getattr(self, "n_warmup", getattr(self.config, "n_warmup", 0))
         warmup_smiles = []
         warmup_scores = []
         if n_warmup > 0:
@@ -263,53 +294,62 @@ class MockDockInVirtuoOptimizer(InVirtuoFMOptimizer):
                         mol = Chem.MolFromSmiles(smi)
                         if mol is not None:
                             warmup_smiles.append(smi)
-                            warmup_scores.append(score)
+                            warmup_scores.append(float(score))
             except Exception as e:
                 print(f"Error fetching/parsing warmup compounds: {e}")
 
         # If we have warmup compounds, tokenize them and add them to our lists!
         if len(warmup_smiles) > 0:
-            print(f"Adding {len(warmup_smiles)} warmup/initial compounds to population PPO updates.")
-            
-            # 1. Add to the oracle client's buffer so the optimizer knows about them
-            for smi, score in zip(warmup_smiles, warmup_scores):
-                if smi not in self.oracle.mol_buffer:
-                    self.oracle.mol_buffer[smi] = [score, len(self.oracle.mol_buffer) + 1]
-                    
-            # 2. Tokenize them using decompose_smiles and tokenizer
+            # 1. Tokenize them using decompose_smiles and tokenizer (skip any compound that fails decomposition)
+            ok_smiles = []
+            ok_scores = []
             warmup_samples = []
             warmup_init_ids = []
-            for smi in warmup_smiles:
-                frags = decompose_smiles(smi, max_frags=self.config.max_frags)
-                token_ids = self.tokenizer.encode(" ".join(frags))
-                seq = torch.tensor(token_ids)
-                warmup_samples.append(seq)
-                
-                init_id = torch.randint(4, 203, (len(seq),))
-                warmup_init_ids.append(init_id)
-                
-            # 3. Add to prompter/bandit
-            for smi, score, seq in zip(warmup_smiles, warmup_scores, warmup_samples):
-                if self.config.use_prompter:
-                    self.prompter.update_with_score(smi, score)
-                    if not self.config.no_bandit:
-                        self.prompter.bandit.update(len(seq[seq != self.model.pad_token_id]), score)
-                else:
-                    if not self.config.no_bandit:
-                        self.bandit.update(len(seq[seq != self.model.pad_token_id]), score)
-            
-            # 4. Extend self.scores, self.qed, self.sa
-            self.scores.extend(warmup_scores)
-            self.qed.extend([QED.qed(Chem.MolFromSmiles(smi)) for smi in warmup_smiles])
-            self.sa.extend([sascorer.calculateScore(Chem.MolFromSmiles(smi)) for smi in warmup_smiles])
+            for smi, score in zip(warmup_smiles, warmup_scores):
+                try:
+                    frags = decompose_smiles(smi, max_frags=self.config.max_frags)
+                    token_ids = self.tokenizer.encode(" ".join(frags))
+                    seq = torch.tensor(token_ids, dtype=torch.long)
+                    init_id = torch.randint(4, 203, (len(seq),), dtype=torch.long)
+                    ok_smiles.append(smi)
+                    ok_scores.append(score)
+                    warmup_samples.append(seq)
+                    warmup_init_ids.append(init_id)
+                except Exception as e:
+                    print(f"Skipping warmup compound {smi} due to tokenization error: {e}")
 
-            # 5. Extend train lists for the PPO step
-            warmup_train_ids = [s[s != self.model.pad_token_id] for s in warmup_samples]
-            warmup_train_x_0 = [idx[: len(s)] for idx, s in zip(warmup_init_ids, warmup_train_ids)]
-            
-            self.train_ids.extend(warmup_train_ids)
-            self.train_scores.extend(warmup_scores)
-            self.train_x_0.extend(warmup_train_x_0)
+            if len(ok_smiles) > 0:
+                print(f"Adding {len(ok_smiles)} warmup/initial compounds to population PPO updates.")
+
+                # 2. Add to the oracle client's buffer so the optimizer knows about them
+                for smi, score in zip(ok_smiles, ok_scores):
+                    if smi not in self.oracle.mol_buffer:
+                        self.oracle.mol_buffer[smi] = [score, len(self.oracle.mol_buffer) + 1]
+                    elif score > self.oracle.mol_buffer[smi][0]:
+                        self.oracle.mol_buffer[smi][0] = score
+
+                # 3. Add to prompter/bandit
+                for smi, score, seq in zip(ok_smiles, ok_scores, warmup_samples):
+                    if self.config.use_prompter:
+                        self.prompter.update_with_score(smi, score)
+                        if not self.config.no_bandit:
+                            self.prompter.bandit.update(len(seq[seq != self.model.pad_token_id]), score)
+                    else:
+                        if not self.config.no_bandit:
+                            self.bandit.update(len(seq[seq != self.model.pad_token_id]), score)
+
+                # 4. Extend self.scores, self.qed, self.sa
+                self.scores.extend(ok_scores)
+                self.qed.extend([QED.qed(Chem.MolFromSmiles(smi)) for smi in ok_smiles])
+                self.sa.extend([sascorer.calculateScore(Chem.MolFromSmiles(smi)) for smi in ok_smiles])
+
+                # 5. Extend train lists for the PPO step
+                warmup_train_ids = [s[s != self.model.pad_token_id] for s in warmup_samples]
+                warmup_train_x_0 = [idx[: len(s)] for idx, s in zip(warmup_init_ids, warmup_train_ids)]
+
+                self.train_ids.extend(warmup_train_ids)
+                self.train_scores.extend(ok_scores)
+                self.train_x_0.extend(warmup_train_x_0)
 
         self.prev_novelty = 1.0
 
@@ -365,60 +405,65 @@ class MockDockInVirtuoOptimizer(InVirtuoFMOptimizer):
             all_seqs, self.tokenizer, exclude_salts=True, return_values=True, print_flag=False, print_metrics=False, return_unique_indices=True
         )
 
+        # Snapshot previously seen molecules BEFORE calling self.oracle(all_smiles),
+        # because self.mol_buffer is a property aliasing self.oracle.mol_buffer.
+        already_seen = set(self.mol_buffer.keys())
+
         # Submit ALL generated SMILES (including invalids/duplicates) to the oracle to charge budget correctly.
         scores = self.oracle(all_smiles)
 
-        # Keep track of novel/valid structures for stats
+        # Keep track of novel/valid structures for stats, prompter/bandit, and PPO training
+        valid_set = set(valid)
         valid_new_smiles = []
         valid_new_seqs = []
         valid_new_x_0 = []
+        novel_indices = []
+        batch_seen = set(already_seen)
         for i, smi in enumerate(all_smiles):
-            if i in valid:
-                if smi not in self.mol_buffer:
-                    valid_new_smiles.append(smi)
-                    valid_new_seqs.append(all_seqs[i])
-                    valid_new_x_0.append(all_x_0[i])
+            if i in valid_set and smi not in batch_seen:
+                batch_seen.add(smi)
+                valid_new_smiles.append(smi)
+                valid_new_seqs.append(all_seqs[i])
+                valid_new_x_0.append(all_x_0[i])
+                novel_indices.append(i)
 
         novelty = len(valid_new_seqs) / len(all_seqs) if len(all_seqs) > 0 else 0.0
         self.prev_novelty = novelty
         self.prev_validity = metrics["validity"]
 
-        print(f"Batch metrics: validity={metrics['validity']:.2f}%, novelty={novelty:.2f}%, budget_remaining={budget_remaining}")
+        print(f"Batch metrics: validity={metrics['validity']:.2f}%, novelty={novelty:.2f}%, n_novel={len(novel_indices)}, budget_remaining={self.oracle.client.get_budget_remaining()}")
 
-        # Update mol_buffer, prompter/bandit, and training lists
-        for i, smi in enumerate(all_smiles):
-            if i in valid:
-                score = scores[i]
-                
-                if smi not in self.mol_buffer:
-                    self.mol_buffer[smi] = [score, len(self.mol_buffer) + 1]
-                    
-                    mol_obj = Chem.MolFromSmiles(smi)
-                    if mol_obj is not None:
-                        qed_val = QED.qed(mol_obj)
-                        sa_val = sascorer.calculateScore(mol_obj)
-                        self.qed.append(qed_val)
-                        self.sa.append(sa_val)
-                    self.scores.append(score)
+        # Update scores, prompter/bandit, and training lists for all novel valid molecules
+        for i in novel_indices:
+            smi = all_smiles[i]
+            score = scores[i]
 
-                    if score > 0:
-                        if self.config.use_prompter:
-                            self.prompter.update_with_score(smi, score)
-                            if not self.config.no_bandit:
-                                seq = torch.tensor(all_seqs[i])
-                                self.prompter.bandit.update(len(seq[seq != self.model.pad_token_id]), score)
-                        else:
-                            if not self.config.no_bandit:
-                                seq = torch.tensor(all_seqs[i])
-                                self.bandit.update(len(seq[seq != self.model.pad_token_id]), score)
+            mol_obj = Chem.MolFromSmiles(smi)
+            if mol_obj is not None:
+                qed_val = QED.qed(mol_obj)
+                sa_val = sascorer.calculateScore(mol_obj)
+                self.qed.append(qed_val)
+                self.sa.append(sa_val)
+            self.scores.append(score)
 
-                    # Add to training buffer for PPO reinforcement
-                    if len(self.train_ids) < self.config.tot_offspring_size - self.config.mutation_size * (not self.used_mutation and self.config.train_mutation):
-                        self.train_ids.append(torch.tensor(all_seqs[i]))
-                        self.train_scores.append(score)
-                        self.train_x_0.append(all_x_0[i])
+            if score > 0:
+                if self.config.use_prompter:
+                    self.prompter.update_with_score(smi, score)
+                    if not self.config.no_bandit:
+                        seq = torch.tensor(all_seqs[i])
+                        self.prompter.bandit.update(len(seq[seq != self.model.pad_token_id]), score)
+                else:
+                    if not self.config.no_bandit:
+                        seq = torch.tensor(all_seqs[i])
+                        self.bandit.update(len(seq[seq != self.model.pad_token_id]), score)
 
-        if not self.used_mutation and not self.config.classic_ga:
+            # Add to training buffer for PPO reinforcement
+            if len(self.train_ids) < self.config.tot_offspring_size - self.config.mutation_size * (not self.used_mutation and self.config.train_mutation):
+                self.train_ids.append(torch.tensor(all_seqs[i]))
+                self.train_scores.append(score)
+                self.train_x_0.append(all_x_0[i])
+
+        if not self.used_mutation and not self.config.classic_ga and not self.oracle.finish and len(self.mol_buffer) > 0 and len(self.scores) > 0:
             self.run_ga()
         self.set_c_neg(novelty)
 
@@ -437,7 +482,7 @@ class MockDockInVirtuoOptimizer(InVirtuoFMOptimizer):
             print("resetting train_ids, train_scores, train_x_0")
             self.train_ids, self.train_scores, self.train_x_0 = [], [], []
 
-        best_score = sorted(self.mol_buffer.values(), key=lambda x: x[0], reverse=True)[0][0]
+        best_score = max((x[0] for x in self.mol_buffer.values()), default=0.0)
         self.global_step += 1
 
 def main():

@@ -173,15 +173,15 @@ class EvaluationReport:
             f" Evaluated Rows:      {self.n_evaluated_rows}",
             "-----------------------------------------------------------",
             " Sampling Metrics:",
-            f"   Validity:          {s.get('validity', 0.0):.1%}",
-            f"   Uniqueness:        {s.get('uniqueness', 0.0):.1%}",
-            f"   Fragment Adherence:{s.get('fragment_adherence', 0.0):.1%}",
-            f"   Novelty:           {s.get('novelty', 0.0):.1%}",
-            f"   Effective Yield:   {s.get('effective_yield_rate', 0.0):.1%} (n={s.get('n_effective_yield', 0)})",
-            f"   MedChem Pass (EYR):{s.get('effective_medchem_pass', 0.0):.1%}",
-            f"   Internal Diversity:{s.get('internal_diversity', 0.0):.3f}",
-            f"   Scaffold Diversity:{s.get('scaffold_diversity', 0.0):.3f}",
-            f"   SNN:               {s.get('snn', 0.0):.3f}",
+            f"   Validity:          {_fmt(s.get('validity'), '.1%')}",
+            f"   Uniqueness:        {_fmt(s.get('uniqueness'), '.1%')}",
+            f"   Fragment Adherence:{_fmt(s.get('fragment_adherence'), '.1%')}",
+            f"   Novelty:           {_fmt(s.get('novelty'), '.1%')}",
+            f"   Effective Yield:   {_fmt(s.get('effective_yield_rate'), '.1%')} (n={s.get('n_effective_yield', 0)})",
+            f"   MedChem Pass (EYR):{_fmt(s.get('effective_medchem_pass'), '.1%')}",
+            f"   Internal Diversity:{_fmt(s.get('internal_diversity'), '.3f')}",
+            f"   Scaffold Diversity:{_fmt(s.get('scaffold_diversity'), '.3f')}",
+            f"   SNN:               {_fmt(s.get('snn'), '.3f')}",
             "-----------------------------------------------------------",
             " Optimization & Docking Metrics:",
             f"   Avg Top 1:         {_fmt(o.get('avg_top_1'))}",
@@ -533,17 +533,21 @@ class MDEvaluator:
             "n_novel": len(prep.novel_unique_smiles),
             "n_effective_yield": len(prep.eyr_set),
             "validity": len(prep.valid_smiles) / max(len(prep.generated_raw), 1),
-            "uniqueness": len(prep.unique_smiles) / max(len(prep.valid_smiles), 1),
-            "fragment_adherence": len(prep.frag_passing_set) / max(len(prep.unique_smiles), 1),
+            "uniqueness": (
+                len(prep.unique_smiles) / len(prep.valid_smiles) if prep.valid_smiles else None
+            ),
+            "fragment_adherence": (
+                len(prep.frag_passing_set) / len(prep.unique_smiles) if prep.unique_smiles else None
+            ),
             "novelty": novelty(prep.unique_smiles, prep.ref_smiles_canonical),
             "effective_yield_rate": len(prep.eyr_set) / max(len(prep.generated_raw), 1),
             "effective_medchem_pass": (
-                sum(1 for r in eyr_results if r["pass"]) / len(eyr_results) if eyr_results else 0.0
+                sum(1 for r in eyr_results if r["pass"]) / len(eyr_results) if eyr_results else None
             ),
             "fraction_medchem_pass": (
                 sum(1 for r in frag_pass_results if r["pass"]) / len(frag_pass_results)
                 if frag_pass_results
-                else 0.0
+                else None
             ),
             "internal_diversity": tanimoto_diversity_from_fps(
                 unique_fps, max_samples=self.max_tanimoto_samples, seed=self.seed
@@ -1151,20 +1155,20 @@ class MDEvaluator:
             f" Evaluated Rows:      {metrics.get('n_evaluated_rows', 'N/A')}",
             "-----------------------------------------------------------",
             " Generation:",
-            f"   Validity:          {metrics.get('validity', 0.0):.1%}",
-            f"   Uniqueness:        {metrics.get('uniqueness', 0.0):.1%}",
-            f"   Novelty:           {metrics.get('novelty', 0.0):.1%}",
-            f"   Fragment Adherence:{metrics.get('fragment_adherence', 0.0):.1%}",
-            f"   Effective Yield:   {metrics.get('effective_yield_rate', 0.0):.1%}",
+            f"   Validity:          {_fmt(metrics.get('validity'), '.1%')}",
+            f"   Uniqueness:        {_fmt(metrics.get('uniqueness'), '.1%')}",
+            f"   Novelty:           {_fmt(metrics.get('novelty'), '.1%')}",
+            f"   Fragment Adherence:{_fmt(metrics.get('fragment_adherence'), '.1%')}",
+            f"   Effective Yield:   {_fmt(metrics.get('effective_yield_rate'), '.1%')}",
             "-----------------------------------------------------------",
             " Diversity & Chemical Quality:",
-            f"   Internal Diversity:{metrics.get('internal_diversity', 0.0):.3f}",
-            f"   Scaffold Diversity:{metrics.get('scaffold_diversity', 0.0):.3f}",
-            f"   SNN:               {metrics.get('snn', 0.0):.3f}",
-            f"   Mean QED:          {metrics.get('mean_qed', 0.0):.3f}",
+            f"   Internal Diversity:{_fmt(metrics.get('internal_diversity'), '.3f')}",
+            f"   Scaffold Diversity:{_fmt(metrics.get('scaffold_diversity'), '.3f')}",
+            f"   SNN:               {_fmt(metrics.get('snn'), '.3f')}",
+            f"   Mean QED:          {_fmt(metrics.get('mean_qed'), '.3f')}",
             f"   Mean SA:           {_fmt(metrics.get('mean_sa'), '.2f')}",
-            f"   MedChem Pass:      {metrics.get('fraction_medchem_pass', 0.0):.1%}",
-            f"   Eff. MedChem Pass: {metrics.get('effective_medchem_pass', 0.0):.1%}",
+            f"   MedChem Pass:      {_fmt(metrics.get('fraction_medchem_pass'), '.1%')}",
+            f"   Eff. MedChem Pass: {_fmt(metrics.get('effective_medchem_pass'), '.1%')}",
             "-----------------------------------------------------------",
             " Optimization & Docking:",
             f"   Avg Top 1:         {_fmt(metrics.get('avg_top_1'))}",
@@ -1379,7 +1383,7 @@ class MDEvaluator:
         return MDEvaluator._fragment_passing_set_mols(mol_map, fragment_smiles)
 
     @staticmethod
-    def _novelty(generated: list[str], reference: set[str]) -> float:
+    def _novelty(generated: list[str], reference: set[str]) -> float | None:
         return novelty(generated, reference)
 
     @staticmethod
